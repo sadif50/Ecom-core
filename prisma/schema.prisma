@@ -88,9 +88,10 @@ model User {
   updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt    DateTime?   @map("deleted_at") @db.Timestamptz(6)
 
-  roles      UserRole[]
-  auditLogs  AuditLog[]
-  blogPosts  BlogPost[]
+  roles         UserRole[]
+  auditLogs     AuditLog[]
+  blogPosts     BlogPost[]
+  refreshTokens RefreshToken[]
 
   @@index([status])
   @@map("users")
@@ -702,6 +703,21 @@ model AnalyticsEvent {
   @@index([sessionId, createdAt])
   @@index([createdAt])
   @@map("analytics_events")
+}
+
+model RefreshToken {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  tokenHash String   @map("token_hash")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@map("refresh_tokens")
 }
 
 model AbandonedCartTracking {

@@ -547,6 +547,15 @@ exports.Prisma.AnalyticsEventScalarFieldEnum = {
   createdAt: 'createdAt'
 };
 
+exports.Prisma.RefreshTokenScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  tokenHash: 'tokenHash',
+  expiresAt: 'expiresAt',
+  revokedAt: 'revokedAt',
+  createdAt: 'createdAt'
+};
+
 exports.Prisma.AbandonedCartTrackingScalarFieldEnum = {
   id: 'id',
   cartId: 'cartId',
@@ -690,6 +699,7 @@ exports.Prisma.ModelName = {
   Notification: 'Notification',
   AuditLog: 'AuditLog',
   AnalyticsEvent: 'AnalyticsEvent',
+  RefreshToken: 'RefreshToken',
   AbandonedCartTracking: 'AbandonedCartTracking'
 };
 

@@ -1,10 +1,15 @@
 import { Injectable } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdjustInventoryDto } from './dto/adjust-inventory.dto';
 
 @Injectable()
 export class InventoryService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @InjectQueue('low-stock') private readonly lowStockQueue: Queue,
+  ) {}
 
   list() {
     return this.prisma.inventory.findMany({
@@ -23,7 +28,7 @@ export class InventoryService {
       select: { productId: true },
     });
 
-    return this.prisma.inventory.upsert({
+    const inventory = await this.prisma.inventory.upsert({
       where: {
         variantId_warehouseId: {
           variantId: dto.variantId,
@@ -42,5 +47,12 @@ export class InventoryService {
         reorderLevel: dto.reorderLevel,
       },
     });
+
+    // Trigger low-stock check if quantity is at or below reorder level
+    if (inventory.reorderLevel > 0 && inventory.quantityOnHand <= inventory.reorderLevel) {
+      await this.lowStockQueue.add('check', { inventoryId: inventory.id });
+    }
+
+    return inventory;
   }
 }

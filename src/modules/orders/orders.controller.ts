@@ -4,6 +4,7 @@ import { PaginationDto } from '../../common/dto/pagination.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../common/guards/permissions.guard';
 import { CheckoutDto } from './dto/checkout.dto';
+import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 import { OrdersService } from './orders.service';
 
 @Controller()
@@ -27,6 +28,13 @@ export class OrdersController {
   @Get('admin/orders/:id')
   get(@Param('id') id: string) {
     return this.orders.get(id);
+  }
+
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions('orders.write')
+  @Patch('admin/orders/:id/status')
+  updateStatus(@Param('id') id: string, @Body() dto: UpdateOrderStatusDto) {
+    return this.orders.updateStatus(id, dto);
   }
 
   @UseGuards(JwtAuthGuard, PermissionsGuard)

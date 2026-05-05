@@ -4,6 +4,7 @@ import { Queue } from 'bullmq';
 import { PaginationDto } from '../../common/dto/pagination.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CheckoutDto } from './dto/checkout.dto';
+import { UpdateOrderStatusDto } from './dto/update-order-status.dto';
 
 @Injectable()
 export class OrdersService {
@@ -138,14 +139,91 @@ export class OrdersService {
   }
 
   async confirm(id: string) {
-    const order = await this.prisma.order.findUnique({ where: { id } });
+    return this.updateStatus(id, { status: 'confirmed' });
+  }
+
+  async updateStatus(id: string, dto: UpdateOrderStatusDto) {
+    const order = await this.prisma.order.findUnique({
+      where: { id },
+      include: { items: true },
+    });
+
     if (!order) {
       throw new NotFoundException('Order not found');
     }
 
+    const validTransitions: Record<string, string[]> = {
+      pending: ['confirmed', 'cancelled'],
+      confirmed: ['processing', 'cancelled'],
+      processing: ['shipped', 'cancelled'],
+      shipped: ['delivered', 'returned'],
+      delivered: ['returned'],
+      cancelled: [],
+      returned: [],
+    };
+
+    const allowed = validTransitions[order.status] ?? [];
+    if (!allowed.includes(dto.status)) {
+      throw new BadRequestException(
+        `Cannot transition from '${order.status}' to '${dto.status}'`,
+      );
+    }
+
+    const updateData: any = { status: dto.status as any };
+
+    if (dto.status === 'cancelled') {
+      updateData.cancelledAt = new Date();
+      // Release reserved inventory
+      for (const item of order.items) {
+        if (item.variantId) {
+          const inventory = await this.prisma.inventory.findFirst({
+            where: { variantId: item.variantId },
+            orderBy: { quantityOnHand: 'desc' },
+          });
+          if (inventory) {
+            await this.prisma.inventory.update({
+              where: { id: inventory.id },
+              data: { quantityReserved: { decrement: item.quantity } },
+            });
+          }
+        }
+      }
+    }
+
+    if (dto.status === 'shipped') {
+      updateData.fulfillmentStatus = 'shipped';
+    }
+
+    if (dto.status === 'delivered') {
+      updateData.fulfillmentStatus = 'delivered';
+      // Decrement stock on delivery
+      for (const item of order.items) {
+        if (item.variantId) {
+          const inventory = await this.prisma.inventory.findFirst({
+            where: { variantId: item.variantId },
+            orderBy: { quantityOnHand: 'desc' },
+          });
+          if (inventory) {
+            await this.prisma.inventory.update({
+              where: { id: inventory.id },
+              data: {
+                quantityOnHand: { decrement: item.quantity },
+                quantityReserved: { decrement: item.quantity },
+              },
+            });
+          }
+        }
+      }
+    }
+
+    if (dto.status === 'returned') {
+      updateData.fulfillmentStatus = 'returned';
+    }
+
     return this.prisma.order.update({
       where: { id },
-      data: { status: 'confirmed' },
+      data: updateData,
+      include: { items: true, payments: true, shipments: true },
     });
   }
 }

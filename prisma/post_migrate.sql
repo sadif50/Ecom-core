@@ -72,3 +72,8 @@ ALTER TABLE order_items
 ALTER TABLE reviews
   ADD CONSTRAINT reviews_rating_between_1_and_5
   CHECK (rating BETWEEN 1 AND 5);
+
+-- Cleanup expired/revoked refresh tokens index
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_cleanup
+  ON refresh_tokens(expires_at)
+  WHERE revoked_at IS NULL;

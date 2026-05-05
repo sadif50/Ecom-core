@@ -4,6 +4,7 @@ import { toSlug } from '../../common/utils/slug';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { CreateProductDto } from './dto/create-product.dto';
+import { UpdateProductDto } from './dto/update-product.dto';
 
 @Injectable()
 export class CatalogService {
@@ -84,6 +85,64 @@ export class CatalogService {
         },
       },
       include: { variants: true },
+    });
+  }
+
+  async updateProduct(id: string, dto: UpdateProductDto) {
+    const product = await this.prisma.product.findFirst({
+      where: { id, deletedAt: null },
+    });
+
+    if (!product) {
+      throw new NotFoundException('Product not found');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.product.update({
+        where: { id },
+        data: {
+          ...(dto.name !== undefined && { name: dto.name }),
+          ...(dto.slug !== undefined && { slug: dto.slug }),
+          ...(dto.name && !dto.slug && { slug: toSlug(dto.name) }),
+          ...(dto.sku !== undefined && { sku: dto.sku }),
+          ...(dto.categoryId !== undefined && { categoryId: dto.categoryId }),
+          ...(dto.brandId !== undefined && { brandId: dto.brandId }),
+          ...(dto.description !== undefined && { description: dto.description }),
+          ...(dto.price !== undefined && { price: dto.price }),
+          ...(dto.status !== undefined && { status: dto.status as any }),
+        },
+      });
+
+      if (dto.variants?.length) {
+        for (const variant of dto.variants) {
+          if (variant.id) {
+            await tx.productVariant.update({
+              where: { id: variant.id },
+              data: {
+                ...(variant.title !== undefined && { title: variant.title }),
+                ...(variant.sku !== undefined && { sku: variant.sku }),
+                ...(variant.price !== undefined && { price: variant.price }),
+                ...(variant.optionValues !== undefined && { optionValues: variant.optionValues }),
+              },
+            });
+          } else {
+            await tx.productVariant.create({
+              data: {
+                productId: id,
+                title: variant.title ?? 'Variant',
+                sku: variant.sku,
+                price: variant.price ?? updated.price,
+                optionValues: variant.optionValues ?? {},
+              },
+            });
+          }
+        }
+      }
+
+      return tx.product.findUnique({
+        where: { id },
+        include: { variants: { where: { deletedAt: null } } },
+      });
     });
   }
 }
